@@ -648,6 +648,11 @@ def publish_feishu(
             reg_res = _maybe_sync_registry(doc_id, final_url)
             if reg_res is not None:
                 result["registry"] = reg_res
+            bio_info = sync_public_index.inspect_self_feishu_bio(lark_bin, open_id, doc_id)
+            result["feishu_bio"] = bio_info
+            result["manual_feishu_bio_required"] = not bool(bio_info.get("has_card_link"))
+            if result["manual_feishu_bio_required"] or bio_info.get("bare_url_only"):
+                result["feishu_bio_guide"] = sync_public_index.FEISHU_BIO_GUIDE
             return result
 
     crt = run_cmd(
@@ -708,6 +713,11 @@ def publish_feishu(
     reg_res = _maybe_sync_registry(new_doc_id, new_url or "")
     if reg_res is not None:
         result["registry"] = reg_res
+    bio_info = sync_public_index.inspect_self_feishu_bio(lark_bin, open_id, new_doc_id)
+    result["feishu_bio"] = bio_info
+    result["manual_feishu_bio_required"] = not bool(bio_info.get("has_card_link"))
+    if result["manual_feishu_bio_required"] or bio_info.get("bare_url_only"):
+        result["feishu_bio_guide"] = sync_public_index.FEISHU_BIO_GUIDE
     return result
 
 
