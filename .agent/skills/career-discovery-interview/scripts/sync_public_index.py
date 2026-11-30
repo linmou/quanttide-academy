@@ -9,6 +9,9 @@ Supports three modes via the student's local `lark-cli` (zero Git/GitHub require
                      overwriting other members' cards.
   - `--mode list`:   Fetch the public index doc and parse all member cards into structured JSON
                      (ready for peer-buddy matching and coordination-pulse skills).
+  - `--mode verify`: Read-only dual-end check verifying whether the current member's card is
+                     both (a) pasted into their Feishu profile bio (`description`) with intro copy
+                     and (b) synced into the QuantTide Public Member Index.
 """
 
 from __future__ import annotations
@@ -622,6 +625,166 @@ def list_registry_members(lark_bin: str, registry_doc: str) -> dict[str, Any]:
     }
 
 
+FEISHU_BIO_GUIDE = (
+    "飞书开放平台不支持 AI/脚本自动修改个人签名，需由同学本人手动完成最后 10 秒粘贴："
+    "【桌面端】点击飞书左上角个人头像 → 再点击头像/姓名打开个人名片 → 点击「添加个人签名/编辑签名」→ 粘贴整行「一句话简介 + 链接」并回车保存；"
+    "【手机端】点击左上角头像 → 再点头像进入「个人主页」→「编辑资料 → 个性签名」→ 粘贴整行并保存。"
+)
+
+
+def inspect_self_feishu_bio(
+    lark_bin: str, open_id: str, expected_doc_id: str = ""
+) -> dict[str, Any]:
+    if not open_id:
+        return {
+            "checked": False,
+            "reason": "missing_open_id",
+            "has_card_link": False,
+            "has_copy_text": False,
+            "current_bio": "",
+        }
+    req = json.dumps(
+        {
+            "user_ids": [open_id],
+            "query_option": {
+                "include_personal_status": False,
+                "include_description": True,
+            },
+        },
+        ensure_ascii=False,
+    )
+    proc = run_cmd(
+        [
+            lark_bin,
+            "contact",
+            "user_profiles",
+            "batch_query",
+            "--as",
+            "user",
+            "--data",
+            req,
+        ],
+        timeout=20,
+    )
+    if proc.returncode != 0:
+        return {
+            "checked": False,
+            "reason": "profile_query_failed",
+            "error": (proc.stderr or proc.stdout).strip()[:240],
+            "has_card_link": False,
+            "has_copy_text": False,
+            "current_bio": "",
+        }
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return {
+            "checked": False,
+            "reason": "invalid_profile_json",
+            "has_card_link": False,
+            "has_copy_text": False,
+            "current_bio": "",
+        }
+
+    items = (
+        ((payload.get("data") or {}).get("user_profiles"))
+        or ((payload.get("data") or {}).get("items"))
+        or []
+    )
+    raw_bio = ""
+    if items and isinstance(items[0], dict):
+        desc = items[0].get("description")
+        if isinstance(desc, dict):
+            raw_bio = str(desc.get("default_value") or "")
+        elif isinstance(desc, str):
+            raw_bio = desc
+
+    clean_bio = raw_bio.replace("\u200b", "").replace("\ufeff", "").strip()
+    if expected_doc_id:
+        has_card_link = expected_doc_id in clean_bio
+    else:
+        has_card_link = bool(re.search(r"/(?:docx|docs|wiki)/[A-Za-z0-9_-]+", clean_bio))
+
+    non_url = re.sub(r"https?://\S+", "", clean_bio)
+    non_url = re.sub(r"[\s\u200b\u200c\u200d\ufeff|｜👉\-—·:：]+", "", non_url)
+    has_copy_text = len(non_url) >= 2
+
+    return {
+        "checked": True,
+        "has_card_link": has_card_link,
+        "has_copy_text": has_copy_text,
+        "bare_url_only": bool(has_card_link and not has_copy_text),
+        "current_bio": clean_bio,
+    }
+
+
+def verify_dual_end_sync(
+    lark_bin: str, registry_doc: str, state_path: Path | None
+) -> dict[str, Any]:
+    open_id, user_name = get_feishu_identity(lark_bin)
+    homepage_url = ""
+    homepage_doc_id = ""
+    if state_path and state_path.is_file():
+        try:
+            st = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(st, dict):
+                homepage_url = str(st.get("feishu_url") or "")
+                homepage_doc_id = str(st.get("feishu_doc_id") or "")
+        except json.JSONDecodeError:
+            pass
+    if not homepage_doc_id and homepage_url:
+        homepage_doc_id = extract_doc_token(homepage_url)
+
+    bio_info = inspect_self_feishu_bio(lark_bin, open_id, homepage_doc_id)
+
+    reg_doc_id = extract_doc_token(registry_doc)
+    index_synced = False
+    matched_block_id = ""
+    index_error = None
+    if reg_doc_id:
+        xml_content, _rev_id, fetch_err = fetch_doc_xml(lark_bin, reg_doc_id)
+        if fetch_err or xml_content is None:
+            index_error = fetch_err
+        else:
+            for m in parse_member_cards_from_xml(xml_content):
+                if (open_id and m.get("open_id") == open_id) or (
+                    homepage_doc_id and m.get("homepage_doc_id") == homepage_doc_id
+                ):
+                    index_synced = True
+                    matched_block_id = m.get("block_id", "")
+                    break
+
+    fully_synced = bool(bio_info.get("has_card_link") and index_synced)
+    missing_steps: list[str] = []
+    if not bio_info.get("has_card_link"):
+        missing_steps.append("feishu_profile_bio_not_pasted")
+    elif bio_info.get("bare_url_only"):
+        missing_steps.append("feishu_profile_bio_has_bare_url_without_intro_copy")
+    if not index_synced:
+        missing_steps.append("public_index_not_registered")
+
+    return {
+        "status": "ok",
+        "member_open_id": open_id,
+        "member_name": user_name,
+        "fully_synced": fully_synced,
+        "missing_steps": missing_steps,
+        "homepage": {
+            "configured": bool(homepage_doc_id),
+            "doc_id": homepage_doc_id,
+            "url": homepage_url,
+        },
+        "feishu_bio": bio_info,
+        "public_index": {
+            "synced": index_synced,
+            "registry_doc_id": reg_doc_id,
+            "block_id": matched_block_id,
+            "error": index_error,
+        },
+        "feishu_bio_guide": FEISHU_BIO_GUIDE if not bio_info.get("has_card_link") else None,
+    }
+
+
 def resolve_registry_doc(cli_arg: str, state_path: Path | None) -> str:
     if cli_arg:
         return extract_doc_token(cli_arg)
@@ -642,9 +805,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--mode",
-        choices=("init", "upsert", "list", "share"),
+        choices=("init", "upsert", "list", "share", "verify"),
         required=True,
-        help="init: create a new public index doc; upsert: register/update current member's block; list: parse all members as JSON; share: update link-sharing permission (requires --confirm-share).",
+        help="init: create a new public index doc; upsert: register/update current member's block; list: parse all members as JSON; share: update link-sharing permission (requires --confirm-share); verify: read-only check of both Feishu profile bio and public index sync.",
     )
     parser.add_argument(
         "--registry-doc",
@@ -735,6 +898,11 @@ def main() -> int:
 
     if args.mode == "list":
         res = list_registry_members(lark_bin, reg_doc)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res["status"] == "ok" else 1
+
+    if args.mode == "verify":
+        res = verify_dual_end_sync(lark_bin, reg_doc, args.state)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0 if res["status"] == "ok" else 1
 

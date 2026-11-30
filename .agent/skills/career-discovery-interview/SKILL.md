@@ -31,7 +31,7 @@ Execute these reads/commands **in parallel before sending your first reply**:
 
 1. **Inspect Local Living State**:
    - Check if `career-discovery/profile.md` exists (and read it if present, noting `Profile-Version`, `Current-Path`, and Section 四's 14-day MVP).
-   - Check if `career-discovery/.card-link.json` exists (stores `feishu_doc_id`, `feishu_url`, and optional `registry_doc_id` / `registry_block_id` for in-place homepage & public index updates).
+   - Check if `career-discovery/.card-link.json` exists (stores `feishu_doc_id`, `feishu_url`, and optional `registry_doc_id` / `registry_block_id` for in-place homepage & public index updates). If `feishu_doc_id` exists without `registry_block_id`, note that the card was published earlier without public index registration so Phase 3.3 can offer 1-click backfill.
 2. **Discover Available Feishu Documents & Map to Diagnostic Questions (`discover_feishu_docs.py --mode discover`)**:
    ```bash
    python3 .agent/skills/career-discovery-interview/scripts/discover_feishu_docs.py --mode discover
@@ -233,9 +233,11 @@ Generated-At: YYYY-MM-DD
 Schema-Version: qt-partner-card/v1.1
 ```
 
-3. **Compile & Publish Rich Feishu Personal Homepage (`publish_partner_card.py`)**:
-   - First-time `Path D`: Confirm with the student (1 short question) before opening link-read permission (`anyone_readable` or `tenant_readable`).
-   - Craft an expressive, non-form `--headline` and `--subheadline` tailored to the student's craft and vibe (see patterns in [references/dialogue-and-copy-examples.md](./references/dialogue-and-copy-examples.md)), then run:
+3. **Compile, Publish Personal Homepage & Sync Public Index in One Consent Gate (`publish_partner_card.py`)**:
+   - **Single Pre-Publish Consent Gate** (on first-time `Path D` or whenever `.card-link.json` lacks `registry_block_id`): Ask **1 concise confirmation question** (via `ask_question` or plain text) covering **both** actions together before publishing, rather than splitting them into two serial turns where students drop off:
+     1. Open link-read permission (`anyone_readable`, auto-falling back to `tenant_readable`) for their personal Bento homepage Cloud Doc; and
+     2. Sync a compact digest card into the QuantTide Public Member Index (`W90qdp8azogcCZxCNGfcEEWonuc`, `https://vcnrx885ykp1.feishu.cn/docx/W90qdp8azogcCZxCNGfcEEWonuc`) so peers and `peer-buddy-matcher` can discover complementary partners (**recommended together by default**; never sync silently — if the student chooses homepage-only, omit `--registry-doc` / `--confirm-registry`).
+   - Craft an expressive, non-form `--headline` and `--subheadline` tailored to the student's craft and vibe (see patterns in [references/dialogue-and-copy-examples.md](./references/dialogue-and-copy-examples.md)), then run **both** in one atomic call when approved:
      ```bash
      python3 .agent/skills/career-discovery-interview/scripts/publish_partner_card.py \
        --card career-discovery/partner-card.md \
@@ -244,25 +246,32 @@ Schema-Version: qt-partner-card/v1.1
        --headline "<个性化修辞主标题>" \
        --subheadline "<个性化副标题>" \
        --share anyone_readable \
-       --confirm-share
+       --confirm-share \
+       --registry-doc W90qdp8azogcCZxCNGfcEEWonuc \
+       --confirm-registry
      ```
-   - **Optional Public Index Registration (`sync_public_index.py` / `--confirm-registry`)**:
-     - After the student confirms their personal homepage looks good, ask **1 short consent question** whether they also want to register a compact digest card into the QuantTide Public Member Index (`W90qdp8azogcCZxCNGfcEEWonuc`, `https://vcnrx885ykp1.feishu.cn/docx/W90qdp8azogcCZxCNGfcEEWonuc`) so peers and their personal AIs can discover complementary partners.
-     - **Never sync silently.** ONLY after explicit student approval, either pass `--registry-doc W90qdp8azogcCZxCNGfcEEWonuc --confirm-registry` to `publish_partner_card.py`, or run:
-       ```bash
-       python3 .agent/skills/career-discovery-interview/scripts/sync_public_index.py \
-         --mode upsert \
-         --registry-doc W90qdp8azogcCZxCNGfcEEWonuc \
-         --card career-discovery/partner-card.md \
-         --state career-discovery/.card-link.json \
-         --confirm-registry
-       ```
-     - Each student owns **one atomic `<callout>` block** in the public index doc; updates use `block_replace` on that single block and never touch other members' entries.
+     *(If backfilling only the public index for an already-published card after consent, run `sync_public_index.py --mode upsert --registry-doc W90qdp8azogcCZxCNGfcEEWonuc --card career-discovery/partner-card.md --state career-discovery/.card-link.json --confirm-registry`. Each student owns **one atomic `<callout>` block** updated via `block_replace`.)*
    - **What the script produces**:
      - Generates `career-discovery/partner-card.html` (Bento-grid personal homepage) + `career-discovery/partner-card.xml` (top clickable `<cite type="user"/>` 1-click Feishu DM bar + embedded `<html5-block>` Bento homepage + bottom 2-column `<grid>` search digest).
-     - Creates a new Feishu Cloud Doc on first run or **overwrites the existing `feishu_doc_id` in place** on `v2+` updates so the bio URL never changes.
+     - Creates a new Feishu Cloud Doc on first run or **overwrites the existing `feishu_doc_id` in place** on `v2+` updates so the bio URL never changes, and returns `feishu_bio` / `manual_feishu_bio_required` status.
    - **Auth Expiry Recovery**: If `publish_partner_card.py` reports a `lark-cli` token/auth error, guide or run `lark-cli auth login --recommend` and retry once; if `lark-cli` is not installed, hand the student the local `partner-card.md` path.
-   - **Deliver Bio Signatures**: Present 2–3 expressive, literary/human Feishu profile bio one-liners embedding the returned `url` (**no** `长板:xxx｜寻:xxx` tags, **no** weekly hours in the bio line).
+4. **Deliver Copy-Ready Bio Lines + Mandatory Feishu Entry Guide + Dual-End Verification**:
+   - **Single-Line Copy Blocks (Prevent Bare-URL Pastes)**: Present 2–3 expressive, literary/human Feishu profile bio one-liners (**no** `长板:xxx｜寻:xxx` tags, **no** weekly hours in the bio line), placing **each `一句话简介 + 固定云文档链接` inside its own single-line fenced code block** so the student copies the intro copy and URL together rather than pasting a bare link.
+   - **Mandatory Last-Step Reminder & Feishu Setting Entry Guide** (whenever `manual_feishu_bio_required` is `true` or `bare_url_only` is `true` in script output, you **MUST** display this prominently in your reply — Feishu has no user API to edit personal profile signatures automatically):
+     - Explicitly remind the student: **「⚠️ 还差最后手动一步（约 10 秒）：飞书不支持 AI 自动修改个人资料，请挑上面任意一整行复制后粘贴进飞书个人签名」**
+     - Include exact click paths for both clients (see template in [references/dialogue-and-copy-examples.md](./references/dialogue-and-copy-examples.md)):
+       - **电脑端飞书**：点击左上角**个人头像** → 再点一次**头像/姓名**打开个人名片 → 点击姓名下方的**「添加个人签名 / 编辑签名」** → 粘贴整行「文案 + 链接」并回车保存。
+       - **手机端飞书**：点击左上角**个人头像** → 再点一次**头像**进入「个人主页」 → 点击**「编辑资料 → 个性签名」** → 粘贴整行并保存。
+   - **1-Click Post-Paste Dual-End Check (`--mode verify`)**:
+     - Invite the student at the end: *"贴好后回一句「挂好了」，我帮你一键检查飞书简介和公共索引两边是否都已生效。"*
+     - Whenever the student replies that they pasted it (or asks to check sync status), run:
+       ```bash
+       python3 .agent/skills/career-discovery-interview/scripts/sync_public_index.py \
+         --mode verify \
+         --registry-doc W90qdp8azogcCZxCNGfcEEWonuc \
+         --state career-discovery/.card-link.json
+       ```
+       Confirm `fully_synced == true` (or gently point out if the Feishu signature has not saved yet, only contains a bare URL without intro copy, or still needs public index backfill).
 
 ---
 
@@ -271,4 +280,4 @@ Schema-Version: qt-partner-card/v1.1
 Before sending your final summary turn, verify:
 - [ ] Unprobed quadrants in `profile.md` say `本次未涉及/待后续实战观察` (zero guessed traits).
 - [ ] `evolution-log.md` appended a new `v<N>` entry without overwriting prior `v1..v<N-1>` entries.
-- [ ] If `Path D`: `Avoid` in `partner-card.md` contains zero raw personal complaints, `publish_partner_card.py` returned `status: "ok"`, any public index registration happened **only** after explicit student consent, and all presented Feishu bio candidates omit form labels and weekly hours.
+- [ ] If `Path D`: `Avoid` in `partner-card.md` contains zero raw personal complaints, `publish_partner_card.py` returned `status: "ok"`, any public index registration happened **only** after explicit student consent, each bio candidate is formatted as a single-line `文案 + URL` code block (omitting form labels and weekly hours), and your reply explicitly states the **manual Feishu signature paste reminder + desktop/mobile click path + `挂好了` verification prompt**.
