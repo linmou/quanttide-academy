@@ -263,7 +263,7 @@ Schema-Version: qt-partner-card/v1.1
        - **电脑端飞书**：点击左上角**个人头像** → 再点一次**头像/姓名**打开个人名片 → 点击姓名下方的**「添加个人签名 / 编辑签名」** → 粘贴整行「文案 + 链接」并回车保存。
        - **手机端飞书**：点击左上角**个人头像** → 再点一次**头像**进入「个人主页」 → 点击**「编辑资料 → 个性签名」** → 粘贴整行并保存。
    - **1-Click Post-Paste Dual-End Check (`--mode verify`)**:
-     - Invite the student at the end: *"贴好后回一句「挂好了」，我帮你一键检查飞书简介和公共索引两边是否都已生效。"*
+     - Invite the student at the end: *"贴好后回一句「挂好了」（想顺手看看现在谁和你互补，可以直接回「挂好了，顺便帮我找找互补搭档」），我帮你核对双端状态并按需匹配同路人！"*
      - Whenever the student replies that they pasted it (or asks to check sync status), run:
        ```bash
        python3 .agent/skills/career-discovery-interview/scripts/sync_public_index.py \
@@ -272,6 +272,15 @@ Schema-Version: qt-partner-card/v1.1
          --state career-discovery/.card-link.json
        ```
        Confirm `fully_synced == true` (or gently point out if the Feishu signature has not saved yet, only contains a bare URL without intro copy, or still needs public index backfill).
+5. **Post-Verify Companion Skill Handoff (Bridge from Static Card to Real Peer Interaction)**:
+   - Once `Path D` card setup finishes (especially right after `--mode verify` confirms `fully_synced == true`), prevent installed companion skills from sitting idle on the student's machine:
+     - **Immediate First Partner Scan (`peer-buddy-matcher` Layer 0)**:
+       - If the student asked to look for partners (e.g., *"挂好了，顺便帮我找找互补搭档"*), immediately activate the installed `peer-buddy-matcher` skill (Layer 0 full scan of `W90qdp8azogcCZxCNGfcEEWonuc`, surfacing at most 3 high-confidence Supply/Demand leads with Bento homepage links and copy-paste Feishu DM icebreakers; **never auto-send DMs**).
+       - If the student only replied *"挂好了"*, confirm dual-end sync and ask **1 low-pressure opt-in question**: *"飞书简介和公共索引两边都已生效！要不要我现在顺手用 `peer-buddy-matcher` 帮你扫一眼公共索引里有没有互补搭档（只给你列匹配理由和私聊破冰草稿，绝不会自动发消息）？"*
+     - **Leave a 3-Line Daily Pocket Trigger Card** (so the student knows exact natural-language phrases to wake up their local AI toolkit later):
+       - **找互补搭档**：随时说 `「帮我看看公共索引里有没有互补搭档」`（触发 `peer-buddy-matcher`）
+       - **记进展 / 挂超 1 天的卡点**：推进小实验有收获或卡壳时说 `「记一下今天的进展/卡点」`（触发 `cit-reflection`，并自动静默巡检新搭档）
+       - **过滤飞书群消息转待办**：群消息看不过来时说 `「帮我拉一下飞书消息」`（触发 `feishu-workflows`）
 
 ---
 
@@ -280,4 +289,4 @@ Schema-Version: qt-partner-card/v1.1
 Before sending your final summary turn, verify:
 - [ ] Unprobed quadrants in `profile.md` say `本次未涉及/待后续实战观察` (zero guessed traits).
 - [ ] `evolution-log.md` appended a new `v<N>` entry without overwriting prior `v1..v<N-1>` entries.
-- [ ] If `Path D`: `Avoid` in `partner-card.md` contains zero raw personal complaints, `publish_partner_card.py` returned `status: "ok"`, any public index registration happened **only** after explicit student consent, each bio candidate is formatted as a single-line `文案 + URL` code block (omitting form labels and weekly hours), and your reply explicitly states the **manual Feishu signature paste reminder + desktop/mobile click path + `挂好了` verification prompt**.
+- [ ] If `Path D`: `Avoid` in `partner-card.md` contains zero raw personal complaints, `publish_partner_card.py` returned `status: "ok"`, any public index registration happened **only** after explicit student consent, each bio candidate is formatted as a single-line `文案 + URL` code block (omitting form labels and weekly hours), and your reply explicitly includes the **manual Feishu signature paste reminder + desktop/mobile click path + `挂好了，顺便帮我找找互补搭档` verification & partner-matching handoff**.
