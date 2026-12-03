@@ -1,29 +1,35 @@
 ---
 name: career-discovery-interview
 description: >-
-  Conduct a local, student-owned heuristic career-discovery interview or
-  post-work self-knowledge update for QuantTide training-base learners. Discovers
-  available Feishu Cloud Docs and Wiki nodes first, maps them to diagnostic
-  questions, and asks the user which documents may be read before fetching them
-  (with de-identified Feishu group scene sampling as a fallback). Converts static
-  onboarding questionnaires into ultra-short, single-focus turns, maintains
-  living private artifacts under career-discovery/ (profile.md and
-  evolution-log.md), and optionally publishes or updates in-place a rich Feishu
-  Cloud Doc personal homepage card (DocxXML + embedded HTML5 Bento grid +
-  clickable Feishu avatar for 1-click DM) ready for the student's Feishu profile
-  bio. Zero Git or GitHub requirement. Activate when a student wants to clarify
-  interests, strengths vs. novice fear, time redlines, multi-objective
-  trade-offs, review how recent base work changed their self-understanding, or
-  create/update a shareable teammate-matching bio card. Do NOT use for community
-  mobilization, group-chat nagging, attendance scoring, or centralized HR
-  screening.
+  Run student-owned career-discovery interviews and post-work self-knowledge
+  updates for QuantTide learners. Discover Feishu Docs/Wiki metadata, map it to
+  diagnostic questions, and request permission before reading bodies; use
+  de-identified group scenes as a fallback. Use short, single-focus turns and
+  maintain private profile.md and evolution-log.md in career-discovery/.
+  Optionally publish/update a Feishu homepage card with DocxXML, embedded HTML5
+  Bento grid, and a clickable avatar for DM, ready for profile bios. No Git/GitHub
+  required. Use to clarify interests, strengths versus novice fear, time redlines,
+  multi-objective trade-offs, changes in self-understanding after base work, or
+  create/update teammate-matching cards. Excludes community mobilization,
+  group-chat nagging, attendance scoring, and centralized HR screening.
 ---
 
 # Career Discovery & Living Self-Knowledge — Agent Execution Runbook
 
+[中文版](./SKILL.zh.md)
+
 Operational state machine implementing [CONSTITUTION.md](./CONSTITUTION.md) (`v1.0`). Consult `CONSTITUTION.md` for normative principles and ethical boundaries; follow this file for exact execution mechanics, state transitions, tool calls, and artifact compilation.
 
 ---
+
+## Human Approval Before Every Card Publication
+
+Applies to first publication and **every subsequent change** to a Feishu homepage or Public Index card, including digest backfills and updates to Offer, Seek, Avoid, schedule, Playbooks, or blocker status.
+
+- Prepare the local draft first. Show the final public copy (including headline/subheadline and index digest), the changes to an existing card, the destination(s), and the sharing scope before requesting approval. Do not run `publish_partner_card.py` merely to preview: it writes to Feishu even without `--confirm-share`.
+- Publish only after the member explicitly approves **this version and these destinations**. A request to edit a card, prior publication, an existing `.card-link.json`, silence, or approval of local saving is not publication approval. If this exact version and scope were already reviewed and explicitly approved in the current conversation, proceed without asking again.
+- If the public content, destination, or visibility changes after approval, show the revised proposal and obtain approval for the change before writing externally. Until approval, retain a local draft and report it as pending approval; do not create a Cloud Doc, overwrite a published card, sync the index, or change sharing permissions.
+- Approval can cover homepage and index together, but execute only the approved subset. This gate also applies to direct CLI/API calls and delegated writes. Keep the approval tied to the reviewed version/scope in the conversation; publication flags are execution controls, not evidence of human approval.
 
 ## Phase 0: Pre-Flight Pipeline (Metadata Discovery & Reference Loading)
 
@@ -141,7 +147,7 @@ Apply this evidence-mapping table when updating `profile.md` (`vN → vN+1`) and
 | **`Path A`** (Stop-Loss) | Core goal or time floor irreconcilable with current base tracks | `profile.md` (concise stop-loss) + `evolution-log.md` | Do NOT publish *(warn if old `.card-link.json` exists)* |
 | **`Path B`** (Silent Window) | Aligned, but in exam/deadline blackout or choosing temporary observation | `profile.md` (blackout + resume trigger) + `evolution-log.md` | Do NOT publish *(warn if old `.card-link.json` exists)* |
 | **`Path C`** (Solo MVP) | Staying, prefers independent execution (`AU` / solo standard course) | `profile.md` + `evolution-log.md` | Only if student explicitly asks |
-| **`Path D`** (Partnering) | Staying and wants complementary collaboration | `profile.md` + `evolution-log.md` + `partner-card.md` | Compile & publish/update rich Feishu homepage |
+| **`Path D`** (Partnering) | Staying and wants complementary collaboration | `profile.md` + `evolution-log.md` + `partner-card.md` | Compile locally; publish/update only after approval of the current version |
 
 ### 2.2 Mandatory `If-Then` Governance Disclosures
 
@@ -234,10 +240,10 @@ Schema-Version: qt-partner-card/v1.1
 ```
 
 3. **Compile, Publish Personal Homepage & Sync Public Index in One Consent Gate (`publish_partner_card.py`)**:
-   - **Single Pre-Publish Consent Gate** (on first-time `Path D` or whenever `.card-link.json` lacks `registry_block_id`): Ask **1 concise confirmation question** (via `ask_question` or plain text) covering **both** actions together before publishing, rather than splitting them into two serial turns where students drop off:
+   - **Single Pre-Publish Consent Gate** (for every first publication, in-place update, or index backfill): After showing the current public copy and changes under the approval rule above, ask **1 concise confirmation question** (via `ask_question` or plain text) covering **both** actions together before publishing, rather than splitting them into two serial turns where students drop off:
      1. Open link-read permission (`anyone_readable`, auto-falling back to `tenant_readable`) for their personal Bento homepage Cloud Doc; and
      2. Sync a compact digest card into the QuantTide Public Member Index (`W90qdp8azogcCZxCNGfcEEWonuc`, `https://vcnrx885ykp1.feishu.cn/docx/W90qdp8azogcCZxCNGfcEEWonuc`) so peers and `peer-buddy-matcher` can discover complementary partners (**recommended together by default**; never sync silently — if the student chooses homepage-only, omit `--registry-doc` / `--confirm-registry`).
-   - Craft an expressive, non-form `--headline` and `--subheadline` tailored to the student's craft and vibe (see patterns in [references/dialogue-and-copy-examples.md](./references/dialogue-and-copy-examples.md)), then run **both** in one atomic call when approved:
+   - Craft an expressive, non-form `--headline` and `--subheadline` tailored to the student's craft and vibe (see patterns in [references/dialogue-and-copy-examples.md](./references/dialogue-and-copy-examples.md)), include both in the reviewed draft, then run the approved actions in one invocation (homepage and index writes are not an atomic transaction):
      ```bash
      python3 .agent/skills/career-discovery-interview/scripts/publish_partner_card.py \
        --card career-discovery/partner-card.md \
@@ -289,4 +295,5 @@ Schema-Version: qt-partner-card/v1.1
 Before sending your final summary turn, verify:
 - [ ] Unprobed quadrants in `profile.md` say `本次未涉及/待后续实战观察` (zero guessed traits).
 - [ ] `evolution-log.md` appended a new `v<N>` entry without overwriting prior `v1..v<N-1>` entries.
-- [ ] If `Path D`: `Avoid` in `partner-card.md` contains zero raw personal complaints, `publish_partner_card.py` returned `status: "ok"`, any public index registration happened **only** after explicit student consent, each bio candidate is formatted as a single-line `文案 + URL` code block (omitting form labels and weekly hours), and your reply explicitly includes the **manual Feishu signature paste reminder + desktop/mobile click path + `挂好了，顺便帮我找找互补搭档` verification & partner-matching handoff**.
+- [ ] Every external card write was covered by explicit approval of the current copy, destinations, and visibility; if pending, deliver the local draft without publishing or requiring a publication-success receipt.
+- [ ] If `Path D` was approved and published: `Avoid` in `partner-card.md` contains zero raw personal complaints, `publish_partner_card.py` returned `status: "ok"`, any public index registration happened **only** after explicit student consent, each bio candidate is formatted as a single-line `文案 + URL` code block (omitting form labels and weekly hours), and your reply explicitly includes the **manual Feishu signature paste reminder + desktop/mobile click path + `挂好了，顺便帮我找找互补搭档` verification & partner-matching handoff**.

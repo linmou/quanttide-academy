@@ -3,8 +3,8 @@ name: cit-reflection
 description: >-
   Local Critical Incident Technique (CIT) reflection and blocker-resolution
   companion for QuantTide training-base members. Guides a structured multi-turn
-  state machine (S0 Anchor -> S1 Incident Chain -> S2 Takeaway -> S3 Blocker
-  Scope -> S4 Review & Hard Stop) to capture concrete progress (Playbooks),
+  state machine (S0 Anchor → S1 Incident Chain → S2 Takeaway → S3 Blocker
+  Scope → S4 Review & Hard Stop) to capture concrete progress (Playbooks),
   private decision context, and 1-day+ blockers without asking "why", publishes
   approved digests atomically to the member's own card in the QuantTide Public
   Index Feishu Cloud Doc, and logs requester-confirmed blocker resolutions or
@@ -17,9 +17,17 @@ description: >-
 
 # CIT Reflection — Structured Multi-Turn Reflection & Blocker Resolution
 
+[中文版](./SKILL.zh.md)
+
 Operational runbook implementing [CONSTITUTION.md](./CONSTITUTION.md) (`v1.0`). Zero Git/GitHub required; interoperates with `career-discovery-interview` (`career-discovery/partner-card.md`, `.card-link.json`) and optionally hands off a Layer 1 piggyback check to `peer-buddy-matcher`.
 
 ---
+
+## Human Approval Before Every Public Card Update
+
+For **both modes**, prepare and show the final public digest and changes (including Playbooks, blocker status, helper attribution, and resolution text), the destination card, and its visibility before any external write. Publish only after the member explicitly approves this version and scope. Prior publication, local-save approval, an edit request, or confirmation that a blocker is solved does not authorize publication.
+
+If this exact version and scope were already reviewed and explicitly approved in the current conversation, proceed without asking again. If public content, destination, or visibility changes, show the revision and obtain approval for that change. Until approval, keep the update local under the mode's save rules and report publication as pending; do not create/overwrite a Cloud Doc, sync the index, or change permissions. Apply this gate equally to scripts, direct CLI/API calls, and delegated writes; add `--confirm-publish` only after approval, never as a default.
 
 ## Phase 0: Context Load & Routing
 
@@ -77,17 +85,16 @@ Load [references/cit-interview-and-examples.md](./references/cit-interview-and-e
 ## Mode 2: Resolve & Log (Requester Confirmation & Zero-Form Informal Help)
 
 1. **Requester-Confirmed Blocker Resolution**:
-   - Run ONLY after the requester personally confirms a peer's or escalation owner's reply solved their blocker:
+   - Run the local-save command below ONLY after the requester personally confirms a peer's or escalation owner's reply solved their blocker. Separately show the public change and obtain publication approval before adding `--confirm-publish`; confirming resolution alone is insufficient:
      ```bash
      python3 .agent/skills/cit-reflection/scripts/log_pulse_and_sync.py \
        --mode resolve \
        --blocker-id "<B-YYYYMMDD-NN>" \
        --helper "<解答同伴或兜底人>" \
        --resolution "<一句话记录解决方式>" \
-       --channel "<public_index|feishu_dm|voice|escalation>" \
-       --confirm-publish
+       --channel "<public_index|feishu_dm|voice|escalation>"
      ```
-2. **Zero-Form Informal DM/Voice Help Archive**:
+2. **Zero-Form Informal DM/Voice Help Archive** (local-only by default; any later publication follows the same preview-and-approval gate):
    - When the member mentions "刚才某某私聊/语音帮我把 X 调通了", confirm in 1 short sentence and run:
      ```bash
      python3 .agent/skills/cit-reflection/scripts/log_pulse_and_sync.py \
@@ -106,4 +113,5 @@ Load [references/cit-interview-and-examples.md](./references/cit-interview-and-e
 - [ ] Zero "为什么" interrogation questions asked; unknown causes were kept as `未决/待观察`.
 - [ ] At `S4`, user revisions were merged into the draft without triggering infinite follow-up questioning.
 - [ ] Private context stayed in `cit-reflection/journal.md`; `--confirm-publish` was passed **only** after explicit member approval.
+- [ ] Every public card change, including Mode 2 resolution updates, had approval for the reviewed public copy, destination, and visibility; pending approval caused no external write.
 - [ ] Any `RESOLVED` status was confirmed personally by the requester.
